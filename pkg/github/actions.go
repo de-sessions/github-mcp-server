@@ -90,6 +90,62 @@ func ListWorkflows(getClient GetClientFn, t translations.TranslationHelperFunc) 
 		}
 }
 
+type workflowRunsParams struct {
+	Owner      string
+	Repo       string
+	WorkflowID string
+	Actor      string
+	Branch     string
+	Event      string
+	Status     string
+	PerPage    int
+	Page       int
+}
+
+func validateWorkflowRunsParams(request mcp.CallToolRequest) (*workflowRunsParams, error) {
+	params := &workflowRunsParams{}
+	
+	var err error
+	params.Owner, err = RequiredParam[string](request, "owner")
+	if err != nil {
+		return nil, err
+	}
+	params.Repo, err = RequiredParam[string](request, "repo")
+	if err != nil {
+		return nil, err
+	}
+	params.WorkflowID, err = RequiredParam[string](request, "workflow_id")
+	if err != nil {
+		return nil, err
+	}
+	params.Actor, err = OptionalParam[string](request, "actor")
+	if err != nil {
+		return nil, err
+	}
+	params.Branch, err = OptionalParam[string](request, "branch")
+	if err != nil {
+		return nil, err
+	}
+	params.Event, err = OptionalParam[string](request, "event")
+	if err != nil {
+		return nil, err
+	}
+	params.Status, err = OptionalParam[string](request, "status")
+	if err != nil {
+		return nil, err
+	}
+	params.PerPage, err = OptionalIntParam(request, "per_page")
+	if err != nil {
+		return nil, err
+	}
+	params.Page, err = OptionalIntParam(request, "page")
+	if err != nil {
+		return nil, err
+	}
+	
+	return params, nil
+}
+
 // ListWorkflowRuns creates a tool to list workflow runs for a specific workflow
 func ListWorkflowRuns(getClient GetClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
 	return mcp.NewTool("list_workflow_runs",
@@ -165,43 +221,7 @@ func ListWorkflowRuns(getClient GetClientFn, t translations.TranslationHelperFun
 			),
 		),
 		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			owner, err := RequiredParam[string](request, "owner")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			repo, err := RequiredParam[string](request, "repo")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			workflowID, err := RequiredParam[string](request, "workflow_id")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-
-			// Get optional filtering parameters
-			actor, err := OptionalParam[string](request, "actor")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			branch, err := OptionalParam[string](request, "branch")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			event, err := OptionalParam[string](request, "event")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			status, err := OptionalParam[string](request, "status")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-
-			// Get optional pagination parameters
-			perPage, err := OptionalIntParam(request, "per_page")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			page, err := OptionalIntParam(request, "page")
+			params, err := validateWorkflowRunsParams(request)
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
@@ -211,19 +231,18 @@ func ListWorkflowRuns(getClient GetClientFn, t translations.TranslationHelperFun
 				return nil, fmt.Errorf("failed to get GitHub client: %w", err)
 			}
 
-			// Set up list options
 			opts := &github.ListWorkflowRunsOptions{
-				Actor:  actor,
-				Branch: branch,
-				Event:  event,
-				Status: status,
+				Actor:  params.Actor,
+				Branch: params.Branch,
+				Event:  params.Event,
+				Status: params.Status,
 				ListOptions: github.ListOptions{
-					PerPage: perPage,
-					Page:    page,
+					PerPage: params.PerPage,
+					Page:    params.Page,
 				},
 			}
 
-			workflowRuns, resp, err := client.Actions.ListWorkflowRunsByFileName(ctx, owner, repo, workflowID, opts)
+			workflowRuns, resp, err := client.Actions.ListWorkflowRunsByFileName(ctx, params.Owner, params.Repo, params.WorkflowID, opts)
 			if err != nil {
 				return nil, fmt.Errorf("failed to list workflow runs: %w", err)
 			}
